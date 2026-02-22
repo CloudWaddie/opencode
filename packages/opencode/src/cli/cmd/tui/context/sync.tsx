@@ -194,12 +194,31 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
           break
 
         case "session.deleted": {
-          const result = Binary.search(store.session, event.properties.info.id, (s) => s.id)
+          const sessionID = event.properties.info.id
+          const result = Binary.search(store.session, sessionID, (s) => s.id)
           if (result.found) {
+            // Clean up all session-associated data to prevent memory leak
+            const messageIDs = store.message[sessionID]?.map((m) => m.id) ?? []
             setStore(
-              "session",
               produce((draft) => {
-                draft.splice(result.index, 1)
+                // Remove session from list
+                draft.session.splice(result.index, 1)
+                // Delete associated messages
+                delete draft.message[sessionID]
+                // Delete associated parts for all messages in this session
+                for (const msgID of messageIDs) {
+                  delete draft.part[msgID]
+                }
+                // Delete associated todos
+                delete draft.todo[sessionID]
+                // Delete associated diffs
+                delete draft.session_diff[sessionID]
+                // Delete associated permissions
+                delete draft.permission[sessionID]
+                // Delete associated questions
+                delete draft.question[sessionID]
+                // Delete session status
+                delete draft.session_status[sessionID]
               }),
             )
           }
